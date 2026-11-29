@@ -2240,6 +2240,115 @@ describe('object', () => {
         });
     });
 
+    describe('__proto__ member', () => {
+
+        const key = '__proto__';
+
+        it('keeps an unknown __proto__ member as an own property', () => {
+
+            const input = JSON.parse('{"__proto__":{"x":1},"a":2}');
+            const schema = Joi.object({ a: Joi.number() }).unknown(true);
+
+            const { value, error } = schema.validate(input);
+            expect(error).to.not.exist();
+            expect(Object.hasOwn(value, '__proto__')).to.be.true();
+            expect(value[key]).to.equal({ x: 1 });
+            expect(Object.getPrototypeOf(value)).to.equal(Object.prototype);
+            expect({}.x).to.not.exist();
+        });
+
+        it('keeps a __proto__ member when nonEnumerables cloning is used', () => {
+
+            const input = JSON.parse('{"__proto__":{"x":1},"a":2}');
+            const schema = Joi.object({ a: Joi.number() }).unknown(true);
+
+            const { value, error } = schema.validate(input, { nonEnumerables: true });
+            expect(error).to.not.exist();
+            expect(Object.hasOwn(value, '__proto__')).to.be.true();
+            expect(value[key]).to.equal({ x: 1 });
+            expect(Object.getPrototypeOf(value)).to.equal(Object.prototype);
+        });
+
+        it('keeps and converts a __proto__ member matched by a pattern', () => {
+
+            const input = JSON.parse('{"__proto__":"5","a":"2"}');
+            const schema = Joi.object().pattern(/.*/, Joi.number());
+
+            const { value, error } = schema.validate(input);
+            expect(error).to.not.exist();
+            expect(Object.hasOwn(value, '__proto__')).to.be.true();
+            expect(value[key]).to.equal(5);
+            expect(value.a).to.equal(2);
+            expect(Object.getPrototypeOf(value)).to.equal(Object.prototype);
+        });
+
+        it('validates a defined __proto__ key without replacing the result prototype', () => {
+
+            const input = JSON.parse('{"__proto__":{"x":1},"a":2}');
+            const schema = Joi.object().keys({ ['__proto__']: Joi.object().keys({ x: Joi.number() }), a: Joi.number() });
+
+            const { value, error } = schema.validate(input);
+            expect(error).to.not.exist();
+            expect(Object.hasOwn(value, '__proto__')).to.be.true();
+            expect(value[key]).to.equal({ x: 1 });
+            expect(Object.getPrototypeOf(value)).to.equal(Object.prototype);
+            expect({}.x).to.not.exist();
+        });
+
+        it('validates the own value of a defined __proto__ key instead of the inherited prototype', () => {
+
+            const schema = Joi.object().keys({ ['__proto__']: Joi.number(), a: Joi.number() });
+
+            const { value, error } = schema.validate(JSON.parse('{"__proto__":"5","a":2}'));
+            expect(error).to.not.exist();
+            expect(Object.hasOwn(value, '__proto__')).to.be.true();
+            expect(value[key]).to.equal(5);
+            expect(Object.getPrototypeOf(value)).to.equal(Object.prototype);
+        });
+
+        it('reports errors for an invalid defined __proto__ key value', () => {
+
+            const schema = Joi.object().keys({ ['__proto__']: Joi.number() });
+
+            const { error } = schema.validate(JSON.parse('{"__proto__":{"x":1}}'));
+            expect(error).to.be.an.error('"__proto__" must be a number');
+        });
+
+        it('keeps a __proto__ member when a nested error is collected', () => {
+
+            const input = JSON.parse('{"__proto__":{"x":"bad"},"a":2}');
+            const schema = Joi.object().keys({ ['__proto__']: Joi.object().keys({ x: Joi.number() }), a: Joi.number() });
+
+            const { value, error } = schema.validate(input, { abortEarly: false });
+            expect(error).to.be.an.error('"__proto__.x" must be a number');
+            expect(Object.hasOwn(value, '__proto__')).to.be.true();
+            expect(Object.getPrototypeOf(value)).to.equal(Object.prototype);
+        });
+
+        it('ignores a non-enumerable __proto__ member when cloning', () => {
+
+            const input = { a: 2 };
+            Object.defineProperty(input, '__proto__', { value: { x: 1 }, enumerable: false, configurable: true, writable: true });
+
+            const schema = Joi.object({ a: Joi.number() }).unknown(true);
+            const { value, error } = schema.validate(input);
+            expect(error).to.not.exist();
+            expect(Object.keys(value)).to.equal(['a']);
+            expect(Object.getPrototypeOf(value)).to.equal(Object.prototype);
+        });
+
+        it('does not throw on an accessor __proto__ member when cloning', () => {
+
+            const input = { a: 2 };
+            Object.defineProperty(input, '__proto__', { get: () => ({ x: 1 }), enumerable: true, configurable: true });
+
+            const schema = Joi.object({ a: Joi.number() }).unknown(true);
+            const { value, error } = schema.validate(input);
+            expect(error).to.not.exist();
+            expect(Object.getPrototypeOf(value)).to.equal(Object.prototype);
+        });
+    });
+
     describe('pattern()', () => {
 
         it('shows path to errors in schema', () => {
